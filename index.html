@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Forge — Generator & Validator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0f; --surface: #12121a; --surface2: #1a1a26;
+    --border: #2a2a3d; --accent: #7c3aed; --accent2: #06b6d4;
+    --success: #10b981; --error: #ef4444; --warn: #f59e0b;
+    --text: #e2e8f0; --muted: #64748b; --chip: #d4a853;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif; min-height: 100vh; padding: 2rem 1rem; }
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header .eyebrow { font-family: 'Space Mono', monospace; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--accent2); margin-bottom: .5rem; }
+  header h1 { font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 700; background: linear-gradient(135deg, #fff 0%, var(--accent2) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  header p { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; max-width: 960px; margin: 0 auto; }
+  @media(max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }
+  .panel-title { font-family: 'Space Mono', monospace; font-size: .65rem; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; display: flex; align-items: center; gap: .5rem; }
+  .panel-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* Card Visual */
+  .card-visual { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 40%, #4c1d95 100%); border-radius: 16px; padding: 1.4rem; position: relative; overflow: hidden; aspect-ratio: 1.586/1; display: flex; flex-direction: column; justify-content: space-between; margin-bottom: 1.25rem; box-shadow: 0 20px 60px rgba(124,58,237,.3); }
+  .card-visual::before { content: ''; position: absolute; top:-50%; right:-20%; width:300px; height:300px; background: radial-gradient(circle, rgba(6,182,212,.15) 0%, transparent 70%); border-radius:50%; }
+  .card-visual::after { content: ''; position: absolute; bottom:-40%; left:-10%; width:250px; height:250px; background: radial-gradient(circle, rgba(124,58,237,.2) 0%, transparent 70%); border-radius:50%; }
+  .card-logo { display:flex; justify-content:space-between; align-items:center; position:relative; z-index:1; }
+  .card-brand { font-family:'Space Mono',monospace; font-size:.7rem; letter-spacing:.15em; text-transform:uppercase; opacity:.7; }
+  .card-network-icon { font-size:1.4rem; opacity:.9; }
+  .card-chip { width:38px; height:28px; background: linear-gradient(135deg, var(--chip) 0%, #b8852e 100%); border-radius:5px; position:relative; z-index:1; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+  .card-number { font-family:'Space Mono',monospace; font-size:clamp(.85rem,3vw,1.15rem); letter-spacing:.18em; position:relative; z-index:1; color:#fff; }
+  .card-bottom { display:flex; justify-content:space-between; align-items:flex-end; position:relative; z-index:1; }
+  .card-label { font-size:.5rem; text-transform:uppercase; letter-spacing:.12em; opacity:.6; margin-bottom:.2rem; }
+  .card-value { font-family:'Space Mono',monospace; font-size:.82rem; letter-spacing:.08em; }
+  .card-cvv-row { display:flex; gap:1.5rem; }
+
+  /* Form elements */
+  .field { margin-top: .85rem; }
+  .field:first-child { margin-top: 0; }
+  .field label { display:block; font-size:.78rem; color:var(--muted); margin-bottom:.35rem; }
+  .field-hint { font-size:.68rem; color: #4a5568; margin-top:.2rem; font-style: italic; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.75rem; }
+
+  select, input[type="text"], input[type="number"] {
+    width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    padding:.58rem .8rem; color:var(--text); font-family:'Space Mono',monospace; font-size:.82rem;
+    outline:none; transition:border-color .2s; appearance: none; -webkit-appearance: none;
+  }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2364748b'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .7rem center; padding-right: 1.8rem; }
+  select:focus, input:focus { border-color:var(--accent); }
+  select option { background:var(--surface2); }
+  input::placeholder { color: #3d4a5f; }
+
+  .btn { width:100%; padding:.72rem; border:none; border-radius:10px; font-family:'Space Grotesk',sans-serif; font-size:.9rem; font-weight:600; cursor:pointer; transition:all .2s; margin-top:.85rem; }
+  .btn-primary { background: linear-gradient(135deg,var(--accent) 0%,#5b21b6 100%); color:#fff; box-shadow:0 4px 20px rgba(124,58,237,.4); }
+  .btn-primary:hover { transform:translateY(-1px); box-shadow:0 6px 25px rgba(124,58,237,.5); }
+  .btn-secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border); }
+  .btn-secondary:hover { border-color:var(--accent2); color:var(--accent2); }
+
+  /* Bulk results */
+  .bulk-results { margin-top: 1rem; display: none; }
+  .bulk-results.show { display: block; }
+  .bulk-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:.6rem; }
+  .bulk-count { font-family:'Space Mono',monospace; font-size:.7rem; color:var(--muted); }
+  .bulk-copy-all { background:none; border:1px solid var(--accent2); color:var(--accent2); border-radius:6px; padding:.3rem .7rem; font-size:.72rem; font-family:'Space Mono',monospace; cursor:pointer; transition:all .2s; }
+  .bulk-copy-all:hover { background:rgba(6,182,212,.1); }
+  .bulk-list { max-height: 280px; overflow-y: auto; list-style:none; }
+  .bulk-list::-webkit-scrollbar { width:4px; }
+  .bulk-list::-webkit-scrollbar-track { background: var(--surface2); }
+  .bulk-list::-webkit-scrollbar-thumb { background: var(--border); border-radius:2px; }
+  .bulk-item { display:flex; align-items:center; justify-content:space-between; padding:.45rem .65rem; border-radius:7px; margin-bottom:.3rem; background:var(--surface2); border:1px solid var(--border); font-family:'Space Mono',monospace; font-size:.72rem; transition:border-color .2s; cursor:pointer; }
+  .bulk-item:hover { border-color:var(--accent2); }
+  .bi-idx { color:var(--muted); min-width:1.4rem; }
+  .bi-num { flex:1; margin: 0 .5rem; letter-spacing:.04em; }
+  .bi-exp { color:#8892a4; font-size:.67rem; margin-right:.3rem; }
+  .bi-cvv { color: var(--warn); font-size:.67rem; margin-right:.3rem; }
+  .bi-copy { color:var(--muted); font-size:.8rem; }
+
+  /* Validator */
+  .result-badge { display:flex; align-items:center; gap:.6rem; padding:.8rem 1rem; border-radius:10px; margin-top:.85rem; font-size:.85rem; font-weight:500; transition:all .3s; }
+  .result-badge.valid { background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); color:var(--success); }
+  .result-badge.invalid { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.3); color:var(--error); }
+  .result-badge.idle { background:var(--surface2); border:1px solid var(--border); color:var(--muted); }
+  .result-details { margin-top:.7rem; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:.8rem; font-size:.78rem; display:none; }
+  .result-details.show { display:block; }
+  .detail-row { display:flex; justify-content:space-between; padding:.28rem 0; border-bottom:1px solid var(--border); }
+  .detail-row:last-child { border-bottom:none; }
+  .detail-key { color:var(--muted); }
+  .detail-val { font-family:'Space Mono',monospace; }
+  .detail-val.ok { color:var(--success); }
+  .detail-val.bad { color:var(--error); }
+  .luhn-steps { margin-top:.7rem; display:none; }
+  .luhn-steps.show { display:block; }
+  .luhn-title { font-family:'Space Mono',monospace; font-size:.6rem; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); margin-bottom:.5rem; }
+  .luhn-digits { display:flex; flex-wrap:wrap; gap:4px; }
+  .ld { width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:'Space Mono',monospace; font-size:.7rem; font-weight:700; border:1px solid; }
+  .ld.dbl { background:rgba(124,58,237,.15); border-color:rgba(124,58,237,.4); color:var(--accent); }
+  .ld.keep { background:rgba(6,182,212,.1); border-color:rgba(6,182,212,.3); color:var(--accent2); }
+  .ld.check { background:rgba(16,185,129,.15); border-color:rgba(16,185,129,.4); color:var(--success); }
+  .luhn-sum { margin-top:.6rem; font-family:'Space Mono',monospace; font-size:.75rem; color:var(--muted); }
+  .luhn-sum span { color:var(--text); }
+  .legend { display:flex; gap:.8rem; flex-wrap:wrap; margin-top:.5rem; }
+  .leg { display:flex; align-items:center; gap:.3rem; font-size:.65rem; color:var(--muted); }
+  .leg-dot { width:10px; height:10px; border-radius:3px; }
+
+  /* History */
+  .history-list { list-style:none; }
+  .history-item { display:flex; align-items:center; justify-content:space-between; padding:.5rem .65rem; border-radius:8px; margin-bottom:.35rem; background:var(--surface2); border:1px solid var(--border); font-family:'Space Mono',monospace; font-size:.72rem; cursor:pointer; transition:border-color .2s; }
+  .history-item:hover { border-color:var(--accent2); }
+  .hi-num { flex:1; letter-spacing:.04em; }
+  .hi-net { color:var(--muted); font-size:.65rem; margin-right:.4rem; }
+  .empty-msg { color:var(--muted); font-size:.8rem; text-align:center; padding:1rem; }
+
+  .toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--surface2); border:1px solid var(--success); color:var(--success); padding:.6rem 1rem; border-radius:8px; font-size:.8rem; font-family:'Space Mono',monospace; transform:translateY(4rem); opacity:0; transition:all .3s; z-index:999; }
+  .toast.show { transform:translateY(0); opacity:1; }
+
+  /* quantity input number arrows hide */
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  input[type=number] { -moz-appearance:textfield; }
+  .qty-wrap { position:relative; }
+  .qty-wrap input { padding-right: 2rem; }
+  .qty-note { position:absolute; right:.6rem; top:50%; transform:translateY(-50%); font-size:.65rem; color:var(--muted); pointer-events:none; font-family:'Space Grotesk',sans-serif; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Luhn's Algorithm Powered</p>
+  <h1>Card Forge</h1>
+  <p>Credit Card Generator &amp; Validator — Educational Tool</p>
+</header>
+
+<div class="grid">
+
+  <!-- LEFT: Generator -->
+  <div>
+    <!-- Visual Card -->
+    <div class="card-visual" id="cardVisual">
+      <div class="card-logo">
+        <span class="card-brand" id="cvBrand">Visa</span>
+        <span class="card-network-icon" id="cvIcon">🔵</span>
+      </div>
+      <div class="card-chip"></div>
+      <div class="card-number" id="cvNumber">•••• •••• •••• ••••</div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-label">Card Holder</div>
+          <div class="card-value" id="cvName">YOUR NAME</div>
+        </div>
+        <div class="card-cvv-row">
+          <div>
+            <div class="card-label">Expires</div>
+            <div class="card-value" id="cvExpiry">MM/YY</div>
+          </div>
+          <div>
+            <div class="card-label">CVV</div>
+            <div class="card-value" id="cvCvv">•••</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Generator</div>
+
+      <!-- Network -->
+      <div class="field">
+        <label>Network / Type</label>
+        <select id="networkSel" onchange="onNetworkChange()">
+          <option value="random">🎲 Random (Visa or Mastercard)</option>
+          <option value="visa">🔵 Visa (4xxx)</option>
+          <option value="mastercard">🔴 Mastercard (51–55xx)</option>
+          <option value="amex">🟢 American Express (34/37xx)</option>
+          <option value="discover">🟠 Discover (6011/65xx)</option>
+          <option value="rupay">🇮🇳 RuPay (6069/607xx)</option>
+        </select>
+      </div>
+
+      <!-- Name -->
+      <div class="field">
+        <label>Cardholder Name <span style="color:#3d4a5f;font-size:.7rem;">(optional)</span></label>
+        <input type="text" id="nameInput" placeholder="Leave blank for random name" maxlength="26">
+      </div>
+
+      <!-- Month + Year -->
+      <div class="field">
+        <label>Expiry <span style="color:#3d4a5f;font-size:.7rem;">(optional — leave blank for random)</span></label>
+        <div class="row2">
+          <div>
+            <select id="monthSel">
+              <option value="">Month (Random)</option>
+              <option value="01">01 — January</option>
+              <option value="02">02 — February</option>
+              <option value="03">03 — March</option>
+              <option value="04">04 — April</option>
+              <option value="05">05 — May</option>
+              <option value="06">06 — June</option>
+              <option value="07">07 — July</option>
+              <option value="08">08 — August</option>
+              <option value="09">09 — September</option>
+              <option value="10">10 — October</option>
+              <option value="11">11 — November</option>
+              <option value="12">12 — December</option>
+            </select>
+          </div>
+          <div>
+            <select id="yearSel">
+              <option value="">Year (Random)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-hint">👆 Agar blank choron ge to random expiry lagegi</div>
+      </div>
+
+      <!-- CVV -->
+      <div class="field">
+        <label>CVV <span style="color:#3d4a5f;font-size:.7rem;">(optional)</span></label>
+        <input type="text" id="cvvInput" placeholder="Leave blank — random CVV lagega" maxlength="4" oninput="this.value=this.value.replace(/\D/g,'')">
+        <div class="field-hint">👆 Blank chorein = random CVV automatically generate hoga</div>
+      </div>
+
+      <!-- Quantity -->
+      <div class="field">
+        <label>Quantity <span style="color:#3d4a5f;font-size:.7rem;">(1–20)</span></label>
+        <div class="qty-wrap">
+          <input type="number" id="qtyInput" value="1" min="1" max="20" placeholder="1">
+          <span class="qty-note">max 20</span>
+        </div>
+        <div class="field-hint">👆 Ek baar mein kitni cards banani hain (maximum 20)</div>
+      </div>
+
+      <button class="btn btn-primary" onclick="generateCards()">⚡ Generate Cards</button>
+      <button class="btn btn-secondary" onclick="copyAllCards()">📋 Copy All Numbers</button>
+
+      <!-- Bulk results -->
+      <div class="bulk-results" id="bulkResults">
+        <div class="bulk-header">
+          <span class="bulk-count" id="bulkCount">0 cards generated</span>
+          <button class="bulk-copy-all" onclick="copyAllCards()">Copy All</button>
+        </div>
+        <ul class="bulk-list" id="bulkList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Validator + History -->
+  <div style="display:flex;flex-direction:column;gap:1.5rem;">
+
+    <div class="panel">
+      <div class="panel-title">Validator</div>
+      <div class="field">
+        <label>Card Number</label>
+        <input type="text" id="validateInput" placeholder="4532 0151 1283 0366" maxlength="23" oninput="formatValidateInput(this)" onkeyup="liveValidate()">
+      </div>
+      <button class="btn btn-primary" onclick="validateCard()">🔍 Validate</button>
+      <div class="result-badge idle" id="resultBadge">
+        <span>ℹ️</span>
+        <span id="resultText">Enter a card number and click Validate</span>
+      </div>
+      <div class="result-details" id="resultDetails">
+        <div class="detail-row"><span class="detail-key">Network</span><span class="detail-val" id="dNet">—</span></div>
+        <div class="detail-row"><span class="detail-key">Length</span><span class="detail-val" id="dLen">—</span></div>
+        <div class="detail-row"><span class="detail-key">Luhn Check</span><span class="detail-val" id="dLuhn">—</span></div>
+        <div class="detail-row"><span class="detail-key">Check Digit</span><span class="detail-val" id="dCheck">—</span></div>
+      </div>
+      <div class="luhn-steps" id="luhnSteps">
+        <div class="luhn-title">Luhn Step-by-Step</div>
+        <div class="luhn-digits" id="luhnDigits"></div>
+        <div class="legend">
+          <div class="leg"><div class="leg-dot" style="background:rgba(124,58,237,.5)"></div>Doubled</div>
+          <div class="leg"><div class="leg-dot" style="background:rgba(6,182,212,.3)"></div>Kept</div>
+          <div class="leg"><div class="leg-dot" style="background:rgba(16,185,129,.3)"></div>Check digit</div>
+        </div>
+        <div class="luhn-sum" id="luhnSum"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Recent Generated</div>
+      <ul class="history-list" id="historyList">
+        <li class="empty-msg">No cards generated yet.</li>
+      </ul>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+const NETWORKS = {
+  visa:       { prefix: ['4'],                    len: 16, name: 'Visa',       icon: '🔵', cvvLen: 3 },
+  mastercard: { prefix: ['51','52','53','54','55'], len: 16, name: 'Mastercard', icon: '🔴', cvvLen: 3 },
+  amex:       { prefix: ['34','37'],              len: 15, name: 'Amex',       icon: '🟢', cvvLen: 4 },
+  discover:   { prefix: ['6011','65'],            len: 16, name: 'Discover',   icon: '🟠', cvvLen: 3 },
+  rupay:      { prefix: ['6069','607'],           len: 16, name: 'RuPay',      icon: '🇮🇳', cvvLen: 3 },
+};
+
+const RANDOM_NAMES = [
+  'AARAV','ZAYAN','RAYYAN','HAMZA','SAAD',
+  'DANIYAL','TALHA','HUZAIFA','IBRAHIM','ABDULLAH',
+  'YUSUF','FARHAN','SHAYAN','TAHA','MUNEEB',
+  'HASSAN','FAHAD','RAFAY','ADEEL','SAMI',
+  'UMAIR','SHAHZAIB','ASAD','REHAN','NOMAN',
+  'KASHIF','ADNAN','IMRAN','JUNAID','SALMAN',
+  'WAQAS','NABEEL','ZUBAIR','ARSLAN','AHSAN',
+  'BASIT','KHURRAM','RIZWAN','NAVEED','SHAKIR',
+  'ZEESHAN','KAMRAN','OWAIS','SUFYAN','AMIR',
+  'FAIZAN','ILYAS','HARIS','JOHN','MICHAEL',
+  'DAVID','JAMES','ROBERT','WILLIAM','JOSEPH',
+  'DANIEL','MATTHEW','ANDREW','CHRISTOPHER','ANTHONY',
+  'RYAN','JOSHUA','NICHOLAS','ALEXANDER','BENJAMIN',
+  'SAMUEL','JONATHAN','NATHAN','CARLOS','MIGUEL',
+  'ALEJANDRO','DIEGO','JAVIER','ANTONIO','FERNANDO',
+  'RICARDO','EDUARDO','LUIS','WEI','LI',
+  'CHEN','ZHANG','WANG','LIU','HUANG',
+  'LIN','XU','ZHAO','HIROSHI','TAKASHI',
+  'YUKI','KENJI','SATOSHI','HARUTO','REN',
+  'KAITO','DAIKI','SHOTA','ARJUN','RAHUL',
+  'VIKRAM','ROHAN','AMIT','KARAN','RAJESH',
+  'ANKIT','SURESH','MANISH'
+];
+
+let lastGeneratedBatch = [];
+const historyArr = [];
+
+// ── Populate Year dropdown ─────────────────────────────
+(function() {
+  const sel = document.getElementById('yearSel');
+  const now = new Date();
+  const thisYear = now.getFullYear();
+  for (let y = thisYear; y <= thisYear + 7; y++) {
+    const o = document.createElement('option');
+    o.value = String(y).slice(-2);
+    o.textContent = y;
+    sel.appendChild(o);
+  }
+})();
+
+// ── Helpers ────────────────────────────────────────────
+function randInt(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function formatNum(n) {
+  if (n.length === 15) return `${n.slice(0,4)} ${n.slice(4,10)} ${n.slice(10)}`;
+  return n.replace(/(.{4})/g,'$1 ').trim();
+}
+
+// ── Luhn ───────────────────────────────────────────────
+function luhnChecksum(num) {
+  const d = num.split('').map(Number);
+  let sum = 0, alt = false;
+  for (let i = d.length-1; i >= 0; i--) {
+    let x = d[i];
+    if (alt) { x *= 2; if (x > 9) x -= 9; }
+    sum += x; alt = !alt;
+  }
+  return sum % 10 === 0;
+}
+function generateLuhn(partial) {
+  let sum = 0, alt = true;
+  for (let i = partial.length-1; i >= 0; i--) {
+    let d = parseInt(partial[i]);
+    if (alt) { d *= 2; if (d > 9) d -= 9; }
+    sum += d; alt = !alt;
+  }
+  return partial + ((10 - (sum % 10)) % 10);
+}
+function luhnDetail(num) {
+  const digits = num.split('').map(Number);
+  const n = digits.length;
+  const result = [];
+  let sum = 0;
+  for (let i = n-1; i >= 0; i--) {
+    const pos = n-1-i;
+    let d = digits[i];
+    const isCheck = (i === n-1);
+    const doubled = !isCheck && (pos % 2 === 1);
+    let val = d;
+    if (doubled) { val *= 2; if (val > 9) val -= 9; }
+    sum += val;
+    result.unshift({ orig: d, val, doubled, isCheck });
+  }
+  return { steps: result, sum };
+}
+
+// ── Random data generators ────────────────────────────
+function randomExpiry() {
+  const now = new Date();
+  const monthsAhead = randInt(1, 60);
+  const d = new Date(now.getFullYear(), now.getMonth() + monthsAhead);
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const yy = String(d.getFullYear()).slice(-2);
+  return { mm, yy };
+}
+function randomCvv(len) {
+  let s = '';
+  for (let i = 0; i < len; i++) s += randInt(0,9);
+  return s;
+}
+
+// ── Network change ─────────────────────────────────────
+function onNetworkChange() { /* just live preview */ }
+
+// ── Generate ───────────────────────────────────────────
+function generateCards() {
+  let qty = parseInt(document.getElementById('qtyInput').value) || 1;
+  if (qty < 1) qty = 1;
+  if (qty > 20) { qty = 20; document.getElementById('qtyInput').value = 20; showToast('Maximum 20 cards!'); }
+
+  const netKey = document.getElementById('networkSel').value;
+  const nameRaw = document.getElementById('nameInput').value.trim().toUpperCase();
+  const monthRaw = document.getElementById('monthSel').value;
+  const yearRaw = document.getElementById('yearSel').value;
+  const cvvRaw = document.getElementById('cvvInput').value.trim();
+
+  lastGeneratedBatch = [];
+
+  for (let i = 0; i < qty; i++) {
+    // Network
+    const resolvedKey = (netKey === 'random') ? (Math.random() < .5 ? 'visa' : 'mastercard') : netKey;
+    const net = NETWORKS[resolvedKey];
+    const prefix = pick(net.prefix);
+    let partial = prefix;
+    while (partial.length < net.len - 1) partial += randInt(0,9);
+    const cardNum = generateLuhn(partial);
+
+    // Name
+    const name = nameRaw || pick(RANDOM_NAMES);
+
+    // Expiry
+    let mm, yy;
+    if (monthRaw && yearRaw) { mm = monthRaw; yy = yearRaw; }
+    else if (monthRaw && !yearRaw) { const e = randomExpiry(); mm = monthRaw; yy = e.yy; }
+    else if (!monthRaw && yearRaw) { mm = String(randInt(1,12)).padStart(2,'0'); yy = yearRaw; }
+    else { const e = randomExpiry(); mm = e.mm; yy = e.yy; }
+
+    // CVV
+    const cvv = cvvRaw || randomCvv(net.cvvLen);
+
+    lastGeneratedBatch.push({ num: cardNum, name, mm, yy, cvv, netName: net.name, netKey: resolvedKey });
+  }
+
+  // Update visual card with first one
+  const first = lastGeneratedBatch[0];
+  updateVisualCard(first);
+
+  // Render bulk list
+  renderBulkList();
+
+  // Add to history
+  lastGeneratedBatch.forEach(c => addHistory(c.num, c.netName));
+}
+
+function updateVisualCard(card) {
+  const net = NETWORKS[card.netKey];
+  let fmt;
+  if (card.num.length === 15) fmt = `${card.num.slice(0,4)} ${card.num.slice(4,10)} ${card.num.slice(10)}`;
+  else fmt = card.num.replace(/(.{4})/g,'$1 ').trim();
+  document.getElementById('cvNumber').textContent = fmt;
+  document.getElementById('cvBrand').textContent = net.name;
+  document.getElementById('cvIcon').textContent = net.icon;
+  document.getElementById('cvName').textContent = card.name;
+  document.getElementById('cvExpiry').textContent = `${card.mm}/${card.yy}`;
+  document.getElementById('cvCvv').textContent = card.cvv;
+}
+
+function renderBulkList() {
+  const el = document.getElementById('bulkResults');
+  const list = document.getElementById('bulkList');
+  const count = document.getElementById('bulkCount');
+  const n = lastGeneratedBatch.length;
+
+  if (n === 0) { el.classList.remove('show'); return; }
+  el.classList.add('show');
+  count.textContent = `${n} card${n>1?'s':''} generated`;
+
+  list.innerHTML = lastGeneratedBatch.map((c, i) => `
+    <li class="bulk-item" onclick="copySingle(${i})" title="Click to copy number">
+      <span class="bi-idx">${i+1}.</span>
+      <span class="bi-num">${formatNum(c.num)}</span>
+      <span class="bi-exp">${c.mm}/${c.yy}</span>
+      <span class="bi-cvv">CVV:${c.cvv}</span>
+      <span class="bi-copy">📋</span>
+    </li>`).join('');
+}
+
+function copySingle(i) {
+  const c = lastGeneratedBatch[i];
+  if (!c) return;
+  const text = `${c.num}|${c.mm}/${c.yy}|${c.cvv}|${c.name}`;
+  navigator.clipboard.writeText(text).then(() => showToast('Copied!'));
+  updateVisualCard(c);
+}
+
+function copyAllCards() {
+  if (!lastGeneratedBatch.length) { showToast('Pehle cards generate karein!'); return; }
+  const text = lastGeneratedBatch.map(c => `${c.num} | ${c.mm}/${c.yy} | CVV: ${c.cvv} | ${c.name}`).join('\n');
+  navigator.clipboard.writeText(text).then(() => showToast(`${lastGeneratedBatch.length} cards copied!`));
+}
+
+// ── History ────────────────────────────────────────────
+function addHistory(num, netName) {
+  historyArr.unshift({ num, netName });
+  if (historyArr.length > 8) historyArr.pop();
+  renderHistory();
+}
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  if (!historyArr.length) { list.innerHTML = '<li class="empty-msg">No cards generated yet.</li>'; return; }
+  list.innerHTML = historyArr.map(h => `
+    <li class="history-item" onclick="copyNum('${h.num}')">
+      <span class="hi-num">${formatNum(h.num)}</span>
+      <span class="hi-net">${h.netName}</span>
+      <span>📋</span>
+    </li>`).join('');
+}
+function copyNum(n) { navigator.clipboard.writeText(n).then(() => showToast('Copied!')); }
+
+// ── Validator ──────────────────────────────────────────
+function formatValidateInput(el) {
+  let raw = el.value.replace(/\D/g,'').slice(0,19);
+  el.value = raw.replace(/(.{4})/g,'$1 ').trim();
+}
+function liveValidate() {
+  const raw = document.getElementById('validateInput').value.replace(/\D/g,'');
+  if (raw.length >= 13) validateCard();
+}
+function detectNetwork(n) {
+  if (/^4/.test(n)) return 'Visa';
+  if (/^5[1-5]/.test(n)) return 'Mastercard';
+  if (/^3[47]/.test(n)) return 'Amex';
+  if (/^6(011|5)/.test(n)) return 'Discover';
+  if (/^6(069|07)/.test(n)) return 'RuPay';
+  if (/^3(0[0-5]|[68])/.test(n)) return 'Diners';
+  if (/^35/.test(n)) return 'JCB';
+  return 'Unknown';
+}
+function validateCard() {
+  const raw = document.getElementById('validateInput').value.replace(/\D/g,'');
+  const badge = document.getElementById('resultBadge');
+  const details = document.getElementById('resultDetails');
+  const luhnSteps = document.getElementById('luhnSteps');
+  if (!raw) {
+    badge.className = 'result-badge idle';
+    document.getElementById('resultText').textContent = 'Enter a card number first.';
+    details.classList.remove('show'); luhnSteps.classList.remove('show'); return;
+  }
+  const valid = luhnChecksum(raw);
+  const net = detectNetwork(raw);
+  const lenOk = raw.length >= 13 && raw.length <= 19;
+  const overall = valid && lenOk;
+  badge.className = 'result-badge ' + (overall ? 'valid' : 'invalid');
+  document.getElementById('resultText').textContent = overall ? `✅ Valid ${net} card number` : `❌ Invalid card number`;
+  document.getElementById('dNet').textContent = net;
+  document.getElementById('dLen').textContent = `${raw.length} digits`;
+  document.getElementById('dLen').className = 'detail-val ' + (lenOk ? 'ok' : 'bad');
+  document.getElementById('dLuhn').textContent = valid ? 'PASS ✓' : 'FAIL ✗';
+  document.getElementById('dLuhn').className = 'detail-val ' + (valid ? 'ok' : 'bad');
+  document.getElementById('dCheck').textContent = raw.slice(-1);
+  document.getElementById('dCheck').className = 'detail-val';
+  details.classList.add('show');
+  const { steps, sum } = luhnDetail(raw);
+  document.getElementById('luhnDigits').innerHTML = steps.map(s => {
+    const cls = s.isCheck ? 'check' : (s.doubled ? 'dbl' : 'keep');
+    return `<div class="ld ${cls}" title="${s.doubled?s.orig+'×2='+s.val:s.val}">${s.val}</div>`;
+  }).join('');
+  document.getElementById('luhnSum').innerHTML =
+    `Sum: <span>${sum}</span> | ${sum} mod 10 = <span>${sum%10}</span> → ${valid?'<span style="color:var(--success)">Valid ✓</span>':'<span style="color:var(--error)">Invalid ✗</span>'}`;
+  luhnSteps.classList.add('show');
+}
+
+// ── Toast ──────────────────────────────────────────────
+function showToast(msg = 'Copied!') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ── Init ───────────────────────────────────────────────
+generateCards();
+</script>
+</body>
+</html>
